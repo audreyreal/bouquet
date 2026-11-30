@@ -72,6 +72,11 @@ export function runContext(run: PuppetRun): RunContext {
   return { actor: run.actor, region: state.regions[run.actor] ?? "", uploads: run.uploads };
 }
 
+/* Officer powers `step` needs in the puppet's current region ("" = none checked). */
+export function stepPowers(def: ActionDef, step: PipelineStep, ctx: RunContext): string {
+  return def.powers && def.checkPowers?.(step, ctx) !== false ? def.powers : "";
+}
+
 /* Marks the run's current step done: next press sends the following step, or the run completes. */
 export function advanceAfter(host: PressHost, run: PuppetRun, doneText: string, notice = ""): void {
   run.stepIndex++;
@@ -94,9 +99,10 @@ export function prefetchRegion(host: PressHost, run: PuppetRun): void {
   if (!region || run.regionRead?.region === region) return;
   const shards = new Set<RegionShard>();
   let needed = false;
+  const ctx = runContext(run);
   for (const step of run.steps.slice(run.stepIndex)) {
     const def = actionDef(step.type);
-    if (!def?.powers && !def?.fromRegion) continue;
+    if (!def || (!stepPowers(def, step, ctx) && !def.fromRegion)) continue;
     needed = true;
     for (const shard of def.fromRegion?.shards ?? []) shards.add(shard);
   }
@@ -116,7 +122,7 @@ type RegionGate =
   | { kind: "fail"; message: string }; // ends the puppet's run
 /* A region step's check against the background read. Never awaits: any HTML request this press
  * sends follows the press at once. */
-function regionGate(host: PressHost, run: PuppetRun, def: ActionDef): RegionGate {
+function regionGate(host: PressHost, run: PuppetRun, def: ActionDef, powers: string): RegionGate {
   const region = state.regions[run.actor] ?? "";
   if (!region)
     return {
@@ -131,7 +137,7 @@ function regionGate(host: PressHost, run: PuppetRun, def: ActionDef): RegionGate
     run.regionRead = null; // the press's finally re-reads
     return { kind: "wait", message: `${region} API read: ${NS_BUSY_MSG}` };
   }
-  const missing = missingPowers(result.value, run.actor, def.powers ?? "");
+  const missing = missingPowers(result.value, run.actor, powers);
   if (missing)
     return {
       kind: "missing",
@@ -161,8 +167,9 @@ export async function pressRun(host: PressHost, run: PuppetRun): Promise<void> {
   while (step) {
     const sdef = actionDef(step.type);
     let note = sdef?.skip?.(step, runContext(run)) ?? "";
-    if (!note && sdef && (sdef.powers || sdef.fromRegion) && run.progress.kind === "send") {
-      const gate = regionGate(host, run, sdef);
+    const powers = sdef ? stepPowers(sdef, step, runContext(run)) : "";
+    if (!note && sdef && (powers || sdef.fromRegion) && run.progress.kind === "send") {
+      const gate = regionGate(host, run, sdef, powers);
       if (gate.kind === "wait") {
         toast(`${run.actor}: ${[...skipNotes, gate.message].join(" · ")}`);
         return;

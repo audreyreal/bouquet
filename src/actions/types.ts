@@ -78,6 +78,9 @@ export interface ActionDef {
   /* Officer powers (letters from XWSABCEP) this step needs in the puppet's current region. The run
    * checks them against the puppet's background region read and skips the step when any is missing. */
   powers?: string;
+  /* false = this step acts on a region other than the puppet's current one, so `powers` is not
+   * checked (the step is sent as-is); absent = `powers` always checked. */
+  checkPowers?(step: PipelineStep, ctx: RunContext): boolean;
   /* Region tool: requests built synchronously from the puppet's background region read, which
    * includes `shards`. The press never waits on the API. Pair with `powers`. */
   fromRegion?: {

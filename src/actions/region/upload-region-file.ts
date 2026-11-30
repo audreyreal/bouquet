@@ -1,3 +1,4 @@
+import { canon } from "../../utils";
 import { fileMissingText } from "../fields";
 import { specError, storedImage, val } from "../spec";
 import type { ActionDef } from "../types";
@@ -17,6 +18,11 @@ export const uploadRegionFileAction: Omit<ActionDef, "group"> = {
     },
     { key: "region", label: "Region", placeholder: "blank = the puppet's current region" },
   ],
+  powers: "A",
+  checkPowers(step, ctx) {
+    const region = canon(val(step, "region"));
+    return !region || region === canon(ctx.region);
+  },
   runSettings: (step, ctx): Record<string, string> =>
     val(step, "region") ? {} : { region: ctx.region },
   onSuccess(step, ctx, message) {

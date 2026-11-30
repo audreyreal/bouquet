@@ -2,6 +2,7 @@ export interface FittedImage {
   blob: Blob;
   name: string;
   resized: boolean;
+  converted: boolean; // source was WebP, re-encoded as PNG
 }
 
 type FitType = "image/png" | "image/jpeg";
@@ -62,14 +63,22 @@ function renameExt(name: string, type: FitType): string {
   return `${dot > 0 ? name.slice(0, dot) : name}${ext}`;
 }
 
-/* Returns the file untouched when it fits (bytes, and `box` [width, height] when given), else a
- * downscaled PNG/JPEG re-encode under maxBytes that fits inside `box` (aspect kept). */
+/* WebP: NationStates rejects it, so it is always re-encoded as PNG. */
+export function isWebp(file: File): boolean {
+  return file.type.toLowerCase() === "image/webp" || /\.webp$/i.test(file.name);
+}
+
+/* Returns the file untouched when it fits (bytes, and `box` [width, height] when given) and isn't
+ * WebP, else a PNG/JPEG re-encode (WebP always PNG) under maxBytes that fits inside `box` (aspect
+ * kept), downscaled only as needed. */
 export async function fitImageUnder(
   file: File,
   maxBytes: number,
   box?: readonly [number, number],
 ): Promise<FittedImage> {
-  if (!box && file.size <= maxBytes) return { blob: file, name: file.name, resized: false };
+  const webp = isWebp(file);
+  if (!webp && !box && file.size <= maxBytes)
+    return { blob: file, name: file.name, resized: false, converted: false };
 
   let bitmap: ImageBitmap;
   try {
@@ -78,16 +87,19 @@ export async function fitImageUnder(
     throw new Error(DECODE_ERROR);
   }
   try {
-    if (box && bitmap.width <= box[0] && bitmap.height <= box[1] && file.size <= maxBytes)
-      return { blob: file, name: file.name, resized: false };
+    if (!webp && box && bitmap.width <= box[0] && bitmap.height <= box[1] && file.size <= maxBytes)
+      return { blob: file, name: file.name, resized: false, converted: false };
     let [w, h] = scaleToBox(
       bitmap.width,
       bitmap.height,
       box?.[0] ?? MAX_FIT_EDGE,
       box?.[1] ?? MAX_FIT_EDGE,
     );
-    const type: FitType =
-      file.type === "image/jpeg" || !hasAlpha(bitmap) ? "image/jpeg" : "image/png";
+    const type: FitType = webp
+      ? "image/png"
+      : file.type === "image/jpeg" || !hasAlpha(bitmap)
+        ? "image/jpeg"
+        : "image/png";
 
     for (let pass = 0; pass < MAX_FIT_PASSES; pass++) {
       if (Math.max(w, h) < MIN_FIT_EDGE) break;
@@ -102,7 +114,8 @@ export async function fitImageUnder(
       for (const quality of type === "image/png" ? [undefined] : JPEG_QUALITIES) {
         blob = await encode(canvas, type, quality);
         if (blob.size <= maxBytes) {
-          return { blob, name: renameExt(file.name, type), resized: true };
+          const resized = webp ? w !== bitmap.width || h !== bitmap.height : true;
+          return { blob, name: renameExt(file.name, type), resized, converted: webp };
         }
       }
       const size = blob?.size ?? maxBytes;

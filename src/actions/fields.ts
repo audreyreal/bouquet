@@ -1,7 +1,7 @@
 import { MAX_UPLOAD_BYTES } from "../constants";
 import type { PipelineStep } from "../state";
 import { btn, el } from "../ui/dom";
-import { blobToDataUrl, fitImageUnder } from "./image-fit";
+import { blobToDataUrl, fitImageUnder, isWebp } from "./image-fit";
 import type { FieldsHandle, StepField } from "./types";
 
 function selectedFileStatus(name: string, size?: number): string {
@@ -53,7 +53,11 @@ function renderFileField(step: PipelineStep, body: HTMLDivElement, field: StepFi
     }
 
     reading = true;
-    const verb = file.size > MAX_UPLOAD_BYTES ? "Shrinking" : "Reading";
+    const verb = isWebp(file)
+      ? "Converting"
+      : file.size > MAX_UPLOAD_BYTES
+        ? "Shrinking"
+        : "Reading";
     status.textContent = `${verb} ${selectedFileStatus(file.name, file.size)}…`;
     try {
       const fitted = await fitImageUnder(file, MAX_UPLOAD_BYTES, field.maxSize);
@@ -63,6 +67,7 @@ function renderFileField(step: PipelineStep, body: HTMLDivElement, field: StepFi
       cleared = false;
       reading = false;
       let stableStatus = selectedFileStatus(fitted.name, fitted.blob.size);
+      if (fitted.converted) stableStatus = `${stableStatus} — converted from WebP`;
       if (fitted.resized) stableStatus = `${stableStatus} — resized from ${file.size} bytes`;
       stable = stableStatus;
       status.textContent = stableStatus;

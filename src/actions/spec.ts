@@ -71,6 +71,8 @@ export function storedImage(
   const filename = stepSetting(step, nameKey);
   const dataUrl = stepSetting(step, dataKey);
   if (!filename || !dataUrl) return { error: "no image selected — choose a file" };
+  if (/^data:image\/webp[;,]/i.test(dataUrl) || /\.webp$/i.test(filename))
+    return { error: "saved image is WebP, which NationStates rejects — reselect the file" };
   try {
     return { blob: dataUrlToBlob(dataUrl), filename };
   } catch {

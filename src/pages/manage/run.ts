@@ -9,6 +9,8 @@ import {
   type PuppetRun,
   prefetchRegion,
   pressRun,
+  runContext,
+  stepPowers,
   withNotice,
 } from "../../actions/run-press";
 import { authFor } from "../../auth";
@@ -148,7 +150,10 @@ export function createRun(
       state.pipeline.length - run.stepIndex - 1 + (p ? Math.max(0, p.list.length - p.pos) : 1);
     const def = run.progress.kind === "send" ? actionDef(step.type) : undefined;
     const readPending =
-      (def?.powers || def?.fromRegion) && run.regionRead !== null && run.regionRead.result === null;
+      def &&
+      (stepPowers(def, step, runContext(run)) || def.fromRegion) &&
+      run.regionRead !== null &&
+      run.regionRead.result === null;
     runDetail.textContent = `Step ${run.stepIndex + 1} of ${state.pipeline.length} · next: ${pendingLabel} · ${remaining} request(s) remaining${run.progress.kind === "skip-upload" ? ` · press ${actionKey()} to skip the empty upload` : ""}${readPending ? " · region API read pending" : ""}`;
   }
 
