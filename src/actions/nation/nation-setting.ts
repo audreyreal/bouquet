@@ -146,8 +146,8 @@ function validateNationSetting(key: string, value: string): string | null {
   if (length > limit.max) return `${limit.label} is too long, max length is ${limit.max}`;
   if (length < 2 && key !== "slogan")
     return `${limit.label} should have a minimum length of 2 characters.`;
-  if (key === "type" && !/^[\p{L}\p{N} ]+$/u.test(value.replace(/ /g, ""))) {
-    return "Pretitle should only contain alphanumeric characters or spaces.";
+  if (key === "type" && !/^[\p{L}\p{N}-]+$/u.test(value.replace(/ /g, ""))) {
+    return "Pretitle should only contain alphanumeric characters, spaces or hyphens.";
   }
   return null;
 }
