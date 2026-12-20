@@ -85,7 +85,7 @@ export interface Roster {
 
 const LOCK_TIP = "Lock: skip this puppet in runs and Next puppet";
 const UNLOCK_TIP = "Locked — skipped by runs and Next puppet. Click to unlock";
-const ROSTER_NOTE = `Lock a puppet (padlock icon) to skip it: runs and Next puppet pass over locked puppets until you unlock them (Select puppets can still select them, e.g. to move them). Login to all still includes them. Folders: click folders above the table to show or hide them; the shown folders are listed and run one after another, in folder-bar order. Drag a row onto a folder to move it. Login to all still covers the whole roster.`;
+const ROSTER_NOTE = `Lock a puppet (padlock icon) to skip it: runs and Next puppet pass over locked puppets until you unlock them (Select puppets can still select them, e.g. to move them). Login to all still includes them. Folders: click folders above the table to show or hide them; the shown folders are listed and run one after another, in folder-bar order. Drag a row onto a folder to move it. Login to all still covers the whole roster. Export puppets copies the shown folders' puppets in Import format (nation:password when a password override is set) and asks each time whether to include locked puppets.`;
 
 /* Import lines: "nation" (uses the global password) or "nation<sep>password" (override), where
  * <sep> is ":", "," or "|". Split on the FIRST separator only (nation names never contain any of
@@ -281,6 +281,12 @@ export function createRoster(ctx: Ctx, revive: Revive): Roster {
     null,
     "tonal",
   );
+  const exportBtn = btn(
+    "Export puppets",
+    "Copy the puppets in the shown folders to the clipboard in Import format (asks about locked puppets)",
+    null,
+    "tonal",
+  );
   const selectBtn = btn(
     "Select puppets",
     "Pick puppets by name and region; runs visit only the selection, and Move selection moves it into a folder",
@@ -314,6 +320,7 @@ export function createRoster(ctx: Ctx, revive: Revive): Roster {
     row(
       importBtn,
       copyMissing,
+      exportBtn,
       selectBtn,
       moveSelBtn,
       clearSelBtn,
@@ -1057,6 +1064,57 @@ export function createRoster(ctx: Ctx, revive: Revive): Roster {
     } finally {
       findWaBtn.removeAttribute("loading");
     }
+  };
+
+  /* Export: every click asks whether locked puppets are included. Snapshot of the view taken when
+   * the dialog opens (`exportNames`), written to the clipboard in Import format. */
+  let exportNames: string[] = [];
+  const exportDlg = modal(
+    { headline: "Export puppets" },
+    null,
+    btn(
+      "Cancel",
+      "Close without exporting",
+      () => {
+        exportDlg.open = false;
+      },
+      "text",
+    ),
+    btn("Exclude locked", "Export only unlocked puppets", () => doExport(false), "tonal"),
+    btn(
+      "Include locked",
+      "Export every puppet in the shown folders",
+      () => doExport(true),
+      "filled",
+    ),
+  );
+  /* Lines as parsePuppetLines reads them: `nation`, or `nation:password` with an override. Import
+   * splits on the first separator, so passwords containing `:`/`,`/`|` round-trip. */
+  function doExport(includeLocked: boolean): void {
+    exportDlg.open = false;
+    const names = exportNames.filter(
+      (n) => state.nations[n] && (includeLocked || !state.nations[n].locked),
+    );
+    if (!names.length) {
+      toast(`Every puppet in ${viewScope()} is locked — nothing to export`, "error");
+      return;
+    }
+    const withPw = names.filter((n) => state.passwords[n]).length;
+    copyText(
+      names.map((n) => (state.passwords[n] ? `${n}:${state.passwords[n]}` : n)).join("\n"),
+      `${names.length} puppet(s) copied${withPw ? ` · ${withPw} with password` : ""}`,
+    );
+  }
+  exportBtn.onclick = () => {
+    const names = rosterOrToast();
+    if (!names) return;
+    exportNames = names;
+    const locked = names.filter((n) => state.nations[n]?.locked).length;
+    exportDlg.setAttribute(
+      "description",
+      `${names.length} puppet(s) in ${viewScope()}, ${locked} of them locked. Include locked puppets in the export?`,
+    );
+    exportDlg.open = true;
   };
 
   copyMissing.onclick = () => {
