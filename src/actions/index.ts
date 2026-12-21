@@ -3,6 +3,7 @@ export {
   actionDef,
   actionTitle,
   isConfigurable,
+  isRetired,
   LOGIN_BLURB,
   LOGIN_TITLE,
   newStep,

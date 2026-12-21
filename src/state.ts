@@ -42,6 +42,7 @@ const PIPELINE_ACTION_TYPES = [
   "custom-postcard",
   "clear-private-info",
   "telegram-filters",
+  "inscribe-card",
 ] as const;
 
 export type PipelineActionType = (typeof PIPELINE_ACTION_TYPES)[number];
@@ -89,6 +90,9 @@ export interface AppState {
   /* Canonical roster nation → population in millions from the dump identified by
    * `dump.lastModified`; null = not in that dump; absent = not looked up yet. */
   populations: Record<string, number | null>;
+  /* Canonical roster nation → its database id (= trading card id) from the dump identified by
+   * `dump.lastModified`; null = not in that dump; absent = not looked up yet. */
+  dbids: Record<string, number | null>;
   /* `lastModified` = Last-Modified header of the nations dump the populations came from ("" = none);
    * `checkedAt` = Date.now() of the last download attempt. */
   dump: { lastModified: string; checkedAt: number };
@@ -149,6 +153,7 @@ export function defaultState(): AppState {
     activeFolders: [DEFAULT_FOLDER_ID],
     regions: {},
     populations: {},
+    dbids: {},
     dump: { lastModified: "", checkedAt: 0 },
     dumpAuto: true,
     embassyWhitelist: "",
@@ -259,6 +264,12 @@ export function loadState(): AppState {
       if (pop === null || (typeof pop === "number" && Number.isFinite(pop) && pop >= 0))
         populations[name] = pop;
     }
+    const dbids: AppState["dbids"] = {};
+    for (const [name, id] of Object.entries(rec(p.dbids))) {
+      if (!nations[name]) continue;
+      if (id === null || (typeof id === "number" && Number.isSafeInteger(id) && id > 0))
+        dbids[name] = id;
+    }
     const d = rec(p.dump);
     const passwords: Record<string, string> = {};
     for (const [name, pw] of Object.entries(rec(p.passwords))) {
@@ -316,6 +327,7 @@ export function loadState(): AppState {
       activeFolders,
       regions,
       populations,
+      dbids,
       dump: {
         lastModified: str(d.lastModified, ""),
         checkedAt:
@@ -396,6 +408,11 @@ export function populationOf(name: string): number | null | undefined {
   return state.populations[canon(name)];
 }
 
+/* Cached dump database id (= card id) of a roster nation; null = not in the dump, undefined = unknown. */
+export function dbidOf(name: string): number | null | undefined {
+  return state.dbids[canon(name)];
+}
+
 /* Next roster `addedAt`: wall-clock ms, bumped past every stored value so nations added in one
  * import (same ms) or in quick succession still get strictly increasing, distinct stamps. */
 export function nextAddedAt(): number {
@@ -461,16 +478,18 @@ export function setRosterOrder(names: string[]): void {
 }
 
 /* Wipe the roster with everything keyed by it: imports, per-puppet auth tokens, password
- * overrides, known regions and cached populations. Persists itself. The global pipeline,
- * `mainNation`, the global password, theme, color scheme, keybinds, busy-toast flag, action-button
- * toggle, section collapse state, revive toggle, walkthrough stage, embassy whitelist, roster
- * folders, the shown folders, the dump record and the dump toggle are kept — none is a roster entry. */
+ * overrides, known regions and cached populations and card ids. Persists itself. The global
+ * pipeline, `mainNation`, the global password, theme, color scheme, keybinds, busy-toast flag,
+ * action-button toggle, section collapse state, revive toggle, walkthrough stage, embassy
+ * whitelist, roster folders, the shown folders, the dump record and the dump toggle are kept —
+ * none is a roster entry. */
 export function clearNations(): void {
   state.nations = {};
   state.auth = {};
   state.passwords = {};
   state.regions = {};
   state.populations = {};
+  state.dbids = {};
   persist();
 }
 

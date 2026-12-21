@@ -608,6 +608,7 @@ export function createRoster(ctx: Ctx, revive: Revive): Roster {
           password: state.passwords[n] as string | undefined,
           region: state.regions[n] as string | undefined,
           population: state.populations[n],
+          dbid: state.dbids[n],
         };
         resetRun(ctx, ctx.active?.actor === n ? n : null);
         delete state.nations[n];
@@ -615,6 +616,7 @@ export function createRoster(ctx: Ctx, revive: Revive): Roster {
         delete state.passwords[n];
         delete state.regions[n];
         delete state.populations[n];
+        delete state.dbids[n];
         if (ctx.selection?.delete(n) && ctx.selection.size === 0) ctx.selection = null;
         persist();
         ctx.paint();
@@ -631,6 +633,7 @@ export function createRoster(ctx: Ctx, revive: Revive): Roster {
               state.regions[n] = snap.region;
             if (snap.population !== undefined && state.populations[n] === undefined)
               state.populations[n] = snap.population;
+            if (snap.dbid !== undefined && state.dbids[n] === undefined) state.dbids[n] = snap.dbid;
             if (ctx.abortedActor === n) ctx.abortedActor = null;
           },
           `${n} restored`,

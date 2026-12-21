@@ -5,6 +5,7 @@ import { syncEmbassiesAction } from "./embassy/sync-embassies";
 import { changeNationFlagAction } from "./nation/change-nation-flag";
 import { clearPrivateInfoAction } from "./nation/clear-private-info";
 import { customPostcardAction } from "./nation/custom-postcard";
+import { inscribeCardAction } from "./nation/inscribe-card";
 import { buildLoginSpec } from "./nation/login";
 import { moveRegionAction } from "./nation/move-region";
 import { nationSettingAction } from "./nation/nation-setting";
@@ -48,6 +49,7 @@ export const ACTION_CATALOG: ActionDef[] = [
   { ...customPostcardAction, group: "nation" },
   { ...clearPrivateInfoAction, group: "nation" },
   { ...telegramFiltersAction, group: "nation" },
+  { ...inscribeCardAction, group: "nation" },
 ];
 
 const BY_TYPE = new Map<string, ActionDef>(ACTION_CATALOG.map((d) => [d.type, d]));
@@ -61,6 +63,11 @@ export const LOGIN_BLURB = "Always first. Runs before every other action.";
 
 export function actionTitle(type: PipelineActionType): string {
   return type === "login" ? LOGIN_TITLE : (actionDef(type)?.title ?? type);
+}
+
+/* Past its availableUntil: hidden from Add actions and skipped by runs. */
+export function isRetired(def: ActionDef): boolean {
+  return def.availableUntil !== undefined && Date.now() >= def.availableUntil;
 }
 
 /* Opens a settings dialog: has fields, or renders its own body. */

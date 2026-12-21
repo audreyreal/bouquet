@@ -1,6 +1,6 @@
 /* Nations daily dump: download (via net.ts), the Cache Storage copy (this module is the only owner
- * of DUMP_CACHE_NAME, like gv/sv for GM storage), the streaming scan and the roster population
- * cache in state.populations. */
+ * of DUMP_CACHE_NAME, like gv/sv for GM storage), the streaming scan and the roster population and
+ * card-id caches in state.populations / state.dbids. */
 import {
   DUMP_CACHE_NAME,
   DUMP_GRACE_MS,
@@ -110,11 +110,16 @@ function between(s: string, open: string, close: string): string | null {
   return b < 0 ? null : s.slice(a + open.length, b);
 }
 
+export interface DumpNation {
+  population: number;
+  dbid: number | null;
+}
+
 /* Stream a nations dump (gzip or plain XML, sniffed by magic bytes) and return population
- * (millions) for each canonical name in `wanted` found in it. Stops reading once all are found.
- * Throws on an api_version other than NATIONS_DUMP_API_VERSION or a non-dump body. */
-export async function scanDump(blob: Blob, wanted: Set<string>): Promise<Map<string, number>> {
-  const found = new Map<string, number>();
+ * (millions) and database id for each canonical name in `wanted` found in it. Stops reading once
+ * all are found. Throws on an api_version other than NATIONS_DUMP_API_VERSION or a non-dump body. */
+export async function scanDump(blob: Blob, wanted: Set<string>): Promise<Map<string, DumpNation>> {
+  const found = new Map<string, DumpNation>();
   if (!wanted.size) return found;
   if (typeof DecompressionStream === "undefined" || typeof TextDecoderStream === "undefined")
     throw new Error("browser lacks DecompressionStream — update the browser");
@@ -153,7 +158,11 @@ export async function scanDump(blob: Blob, wanted: Set<string>): Promise<Map<str
         if (wanted.has(c)) {
           const raw = between(block, "<POPULATION>", "</POPULATION>");
           const pop = raw === null ? Number.NaN : Number(raw);
-          if (raw !== null && raw.trim() !== "" && Number.isFinite(pop)) found.set(c, pop);
+          if (raw !== null && raw.trim() !== "" && Number.isFinite(pop)) {
+            const rawId = between(block, "<DBID>", "</DBID>");
+            const id = rawId === null ? Number.NaN : Number(rawId);
+            found.set(c, { population: pop, dbid: Number.isSafeInteger(id) && id > 0 ? id : null });
+          }
         }
       }
       pos = end + 9;
@@ -171,8 +180,9 @@ export async function scanDump(blob: Blob, wanted: Set<string>): Promise<Map<str
 let chain: Promise<unknown> = Promise.resolve();
 
 /* Download a new dump when one is due (mode "auto" honors state.dumpAuto and DUMP_RECHECK_MS),
- * else look up roster nations missing from state.populations in the stored dump file. Calls are
- * serialized: a second call runs after the first and sees the names added meanwhile. */
+ * else look up roster nations missing from state.populations or state.dbids in the stored dump
+ * file. Calls are serialized: a second call runs after the first and sees the names added
+ * meanwhile. */
 export function refreshPopulations(
   mode: "auto" | "manual",
   onProgress?: (text: string) => void,
@@ -204,7 +214,7 @@ async function doRefresh(
       if (r.kind === "busy" || r.kind === "failed") return r;
       if (r.kind === "new") {
         onProgress?.("Reading the nations dump…");
-        let found: Map<string, number>;
+        let found: Map<string, DumpNation>;
         try {
           found = await scanDump(r.blob, new Set(names));
         } catch (err) {
@@ -216,14 +226,17 @@ async function doRefresh(
             message: err instanceof Error ? err.message : String(err),
           };
         }
-        state.populations = Object.fromEntries(names.map((n) => [n, found.get(n) ?? null]));
+        state.populations = Object.fromEntries(
+          names.map((n) => [n, found.get(n)?.population ?? null]),
+        );
+        state.dbids = Object.fromEntries(names.map((n) => [n, found.get(n)?.dbid ?? null]));
         state.dump.lastModified = r.lastModified;
         const kept = await storeDump(r.blob, r.lastModified);
         persist();
         return { kind: "updated", found: found.size, total: names.length, kept };
       }
     }
-    const missing = names.filter((n) => !(n in state.populations));
+    const missing = names.filter((n) => !(n in state.populations) || !(n in state.dbids));
     if (missing.length && state.dump.lastModified) {
       const resp = await cachedResponse();
       if (!resp)
@@ -233,7 +246,11 @@ async function doRefresh(
         };
       onProgress?.("Looking up new roster nations in the cached dump…");
       const found = await scanDump(await resp.blob(), new Set(missing));
-      for (const n of missing) state.populations[n] = found.get(n) ?? null;
+      for (const n of missing) {
+        const hit = found.get(n);
+        state.populations[n] = hit?.population ?? null;
+        state.dbids[n] = hit?.dbid ?? null;
+      }
       persist();
       return { kind: "scanned", found: found.size, total: missing.length };
     }

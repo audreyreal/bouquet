@@ -123,7 +123,7 @@ export function renderSettings(main: HTMLElement): void {
     section(
       "Daily dump",
       card(row(dumpBox), dumpStatus, row(checkBtn)),
-      "Roster populations come from NationStates' nations daily dump. They gate Classification changes (500 million) and custom postcard slots.",
+      "Roster populations and card ids come from NationStates' nations daily dump. Populations gate Classification changes (500 million) and custom postcard slots; card ids are needed by Inscribe Card.",
     ),
   );
   /* Global keybinds: each row shows the live binding and a Record button. Recording captures the

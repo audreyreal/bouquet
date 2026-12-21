@@ -69,6 +69,9 @@ export interface ActionDef {
   group: ActionGroupId;
   title: string;
   blurb: string;
+  /* Unix ms. From then on the action is retired: hidden from Add actions, and steps of it already in
+   * a pipeline or preset are skipped at run time. Absent = always available. */
+  availableUntil?: number;
   fields: StepField[];
   /* Pipeline-card meta line; absent = "". */
   summary?(step: PipelineStep): string;

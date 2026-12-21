@@ -14,7 +14,7 @@ import { type PipelineStep, state } from "../state";
 import { actionKey, nextHint } from "../ui/actions";
 import { busyDropToast } from "../ui/dom";
 import { toast } from "../ui/mdui";
-import { actionDef, actionTitle } from "./catalog";
+import { actionDef, actionTitle, isRetired } from "./catalog";
 import { executeRequest, executeStep, type StepResult } from "./execute";
 import { missingPowers } from "./region/region-info";
 import type { ActionDef, RunContext, StepRequest } from "./types";
@@ -166,7 +166,10 @@ export async function pressRun(host: PressHost, run: PuppetRun): Promise<void> {
   const skipNotes: string[] = [];
   while (step) {
     const sdef = actionDef(step.type);
-    let note = sdef?.skip?.(step, runContext(run)) ?? "";
+    let note =
+      sdef && isRetired(sdef)
+        ? `${sdef.title} skipped — no longer available`
+        : (sdef?.skip?.(step, runContext(run)) ?? "");
     const powers = sdef ? stepPowers(sdef, step, runContext(run)) : "";
     if (!note && sdef && (powers || sdef.fromRegion) && run.progress.kind === "send") {
       const gate = regionGate(host, run, sdef, powers);

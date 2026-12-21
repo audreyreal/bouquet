@@ -9,6 +9,7 @@ import {
   askRegion,
   deletePreset,
   isConfigurable,
+  isRetired,
   LOGIN_BLURB,
   LOGIN_TITLE,
   needsRegion,
@@ -360,6 +361,7 @@ export function createPipeline(ctx: Ctx): Pipeline {
       const actions = ACTION_CATALOG.filter(
         (action) =>
           action.group === group.id &&
+          !isRetired(action) &&
           (!q || `${action.title} ${action.blurb}`.toLowerCase().includes(q)),
       );
       if (!actions.length) continue;
