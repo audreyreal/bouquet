@@ -4,7 +4,15 @@ import type { ActionDef } from "./types";
 
 export type ActionSpec =
   | { kind: "server-verdict"; path: string; body: Record<string, string> }
-  | { kind: "text"; path: string; body: Record<string, string>; needle: string }
+  | {
+      kind: "text";
+      path: string;
+      body: Record<string, string>;
+      needle: string;
+      /* Consulted when the response has neither `needle` nor a p.error: "" = the page shows every
+       * requested value already in place (success); else the failure text. */
+      unchanged?(doc: Document): string;
+    }
   | { kind: "get-text"; path: string; needle: string }
   | { kind: "location"; path: string; body: Record<string, string>; needle: string }
   | { kind: "status"; path: string; body: Record<string, string>; status: number }

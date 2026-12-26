@@ -1,6 +1,6 @@
 import { CUSTOM_PRETITLE_MIN_POP } from "../../constants";
 import { dumpDateText, formatPopulation } from "../../dump";
-import { type PipelineStep, persist, populationOf, state } from "../../state";
+import { type PipelineStep, passwordFor, persist, populationOf, state } from "../../state";
 import { el, hint, selectField } from "../../ui/dom";
 import { canon } from "../../utils";
 import { specError } from "../spec";
@@ -161,12 +161,47 @@ function pretitleBlock(step: PipelineStep, actor: string): string {
   return `needs ${formatPopulation(CUSTOM_PRETITLE_MIN_POP)} citizens (${formatPopulation(pop)} in the ${dumpDateText()} dump)`;
 }
 
+function comparable(key: string, value: string): string {
+  const text = value.replace(/\s+/g, " ").trim();
+  return key === "email" ? text.toLowerCase() : text;
+}
+
+/* Whether the returned settings form already holds the sent `value`. The page never shows the
+ * password, so that one is compared with the password Bouquet logs `actor` in with. */
+function alreadySet(
+  form: HTMLFormElement,
+  data: FormData,
+  key: string,
+  value: string,
+  actor: string,
+): boolean {
+  if (key === "password") return value === passwordFor(actor);
+  if (!form.elements.namedItem(key)) return false;
+  const current = data.getAll(key).at(-1);
+  if (CHECKBOX_SETTING_FIELDS.has(key)) return (current ?? "0") === value;
+  return typeof current === "string" && comparable(key, current) === comparable(key, value);
+}
+
+/* NS answers an update that changes nothing with the bare settings page. "" = that page shows
+ * every sent field already in place; else why the step failed. */
+function unchangedIssue(doc: Document, body: Record<string, string>, actor: string): string {
+  const form = doc.querySelector<HTMLInputElement>('[name="update"]')?.form;
+  if (!form) return "response was not the settings page";
+  const data = new FormData(form);
+  const differing = Object.entries(body)
+    .filter(
+      ([key, value]) => NATION_SETTING_KEYS.has(key) && !alreadySet(form, data, key, value, actor),
+    )
+    .map(([key]) => nationSettingLabel(key));
+  return differing.length ? `NS did not confirm the update of: ${differing.join(", ")}` : "";
+}
+
 export const nationSettingAction: Omit<ActionDef, "group"> = {
   type: "nation-setting",
   title: "Apply Nation Setting",
   blurb: "Set any number of nation settings fields at once.",
   fields: [],
-  buildSpec(step) {
+  buildSpec(step, actor) {
     const body: Record<string, string> = {};
     for (const [key, value] of Object.entries(step.settings)) {
       if (!value || !NATION_SETTING_KEYS.has(key)) continue;
@@ -181,6 +216,7 @@ export const nationSettingAction: Omit<ActionDef, "group"> = {
       path: "/template-overall=none/page=settings",
       body,
       needle: "Your settings have been successfully updated.",
+      unchanged: (doc) => unchangedIssue(doc, body, actor),
     };
   },
   /* Below the custom-pretitle population, Classification is dropped from the request; a step with

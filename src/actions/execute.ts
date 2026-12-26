@@ -78,12 +78,13 @@ function isAnonymous(spec: ActionSpec): boolean {
 }
 
 /* The spec's success test: `hit` = the success message, or null; `miss` = the fallback failure
- * text when the server gave no error/info of its own. */
+ * text when the server gave no error/info of its own; `notice` replaces the response's own notice
+ * on success. */
 function verdict(
   spec: PostSpec,
   res: PostResult,
   actor: string,
-): { hit: string | null; miss: string } {
+): { hit: string | null; miss: string; notice?: string } {
   switch (spec.kind) {
     case "login":
       return {
@@ -95,7 +96,19 @@ function verdict(
       };
     case "server-verdict":
       return { hit: res.ok ? res.info : null, miss: "expected server verdict not found" };
-    case "text":
+    case "text": {
+      const miss = "expected response text not found";
+      if (res.html.includes(spec.needle)) return { hit: res.info || spec.needle, miss };
+      if (!spec.unchanged || res.busy || res.error !== "") return { hit: null, miss };
+      const issue = spec.unchanged(parseHtml(res.html));
+      if (issue) return { hit: null, miss: issue };
+      const already = "already set, nothing to change";
+      return {
+        hit: already,
+        miss,
+        notice: [already, res.info].filter((t) => t !== "").join(" · "),
+      };
+    }
     case "get-text":
     case "multipart-text":
       return {
@@ -151,8 +164,8 @@ async function executePost(
       dropped = true;
       return DROPPED;
     }
-    const { hit, miss } = verdict(spec, res, actor);
-    if (hit !== null) return ok(hit, res.notice);
+    const { hit, miss, notice } = verdict(spec, res, actor);
+    if (hit !== null) return ok(hit, notice ?? res.notice);
     if (res.busy)
       return busyResult(
         spec.kind === "multipart-location" && res.status !== 502 && res.html.trim() === "",
